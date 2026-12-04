@@ -299,9 +299,8 @@ def command(engine: CliEngine):
     return engine.command
 
 if __name__ == "__main__":
-    """
-    This is an example for implementation
-    """
+    #This is an example for implementation
+
     test_engine = CliEngine(package_name="test")
 
     @command(test_engine)
