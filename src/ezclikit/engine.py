@@ -1,7 +1,7 @@
 import shlex
 from typing import Final, Optional
 
-from ._typealiases import ArgTuple, CommandDecorator, F, TokensTuple
+from ._typealiases import ArgTuple, CommandDecorator, DefaultCommand, F, TokensTuple
 from .commandclass import Command, CommandList
 
 _DEFAULT_HELP_LINE: Final[str] = "Use 'help' for a list of available commands."
@@ -25,14 +25,6 @@ class CliEngine:
         self._main_loop()
         print("Exit called, closing program...")
 
-    def exit(self) -> None:
-        """Closes the program."""
-        self._is_running = False
-
-    def quit(self) -> None:
-        """Closes the program."""
-        self.exit()
-
     def command(self, func: F) -> F:
         """
         Decorator for assigning python functions as commands.
@@ -44,7 +36,15 @@ class CliEngine:
         self.commands.register(command=command_obj)
         return func
 
-    def help(self, command: Optional[str] = None) -> None:
+    def exit(self) -> DefaultCommand:
+        """Closes the program."""
+        self._is_running = False
+
+    def quit(self) -> DefaultCommand:
+        """Closes the program."""
+        self.exit()
+
+    def help(self, command: Optional[str] = None) -> DefaultCommand:
         """
         Displays a list of commands. If a command name is given, displays documentation for the command.
         """
@@ -109,6 +109,8 @@ class CliEngine:
         return args
 
     def _dispatch_command(self, tokens: TokensTuple) -> None:
+        #FIXME
+        #type validation crashes CLI
         trigger: str = self._get_trigger(tokens)
         if trigger not in self.commands.get_names():
             print("Command not found.")

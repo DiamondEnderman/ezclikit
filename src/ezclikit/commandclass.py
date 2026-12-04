@@ -21,7 +21,7 @@ def _kebab_case(func_name: str) -> str:
     """
     formatted_name: str = func_name.replace(" ", "-")
     formatted_name = formatted_name.replace("_", "-")
-    return formatted_name
+    return formatted_name.lower()
 
 def _get_func_data(func: AnyFunc) -> dict:
     raw_doc: str = func.__doc__ or "No Documentation Given"
@@ -30,7 +30,7 @@ def _get_func_data(func: AnyFunc) -> dict:
     documentation: str = cleandoc(doc=raw_doc)
     summary: str = documentation.partition("\n")[0]
 
-    if name[0] == "_":
+    if name.startswith("_"):
         raise InternalCommandRegistryError(command_name=name)
 
     data: dict[str, str] = {
@@ -68,7 +68,7 @@ class Command:
 
         Coerces values into their respective data types if possible
         """
-        validated_func: AnyFunc = validate_call(config=PydanticDefaults.ARBITRARY, validate_return=True)(func)
+        validated_func: AnyFunc = validate_call(config=PydanticDefaults.COERCE, validate_return=True)(func)
         return cls(**_get_func_data(func), callback = validated_func)
 
     def __post_init__(self) -> None:
@@ -81,6 +81,12 @@ class Command:
         print(self.documentation)
 
     def _format_name(self) -> None:
+        #FIXME
+        #Issue with names that are whitespace, this generally is only an issue
+        #when manually creatting command instances
+
+        #also consecutive separators like " ", "_", or "-" still get passed,
+        #I probably should fix that but like, why would somebody do that.
         formatted_name: str = _kebab_case(func_name=self.name)
         object.__setattr__(self, "name", formatted_name)
 
@@ -192,6 +198,7 @@ class CommandList:
     def _get_lookup_map(self) -> dict[str, Command]:
         lookup_map: dict[str, Command] = {}
         for command in self.commands:
+            self._check_for_duplicate(command)
             lookup_map[command.name] = command
         return lookup_map
 

@@ -10,3 +10,6 @@ class CommandDecorator(Protocol):
 
 TokensTuple: TypeAlias = tuple[str, ...]
 ArgTuple: TypeAlias = TokensTuple
+
+DefaultCommand: TypeAlias = None
+"""This doesnt return anything, this type hint just signals that it is a default command"""
