@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ezclikit"
+version = "0.0.0"
+description = "Ultra-lightweight CLI engine built for maximum developer ease of use."
+readme = "README.md"
+authors = [{ name = "DiamondEnderman" }]
+
+requires-python = ">=3.11"
+
+dependencies = [
+    "pydantic>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "ruff>=0.4.0",
+    "pyright>=1.1.350",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["ezclikit*"]
+
+[tool.setuptools.package-data]
+ezclikit = ["py.typed"]
+
+[tool.ruff.lint]
+ignore = [
+    "UP045",
+]
