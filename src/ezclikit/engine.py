@@ -291,7 +291,6 @@ class CliEngine:
             self._dispatch_command(tokens)
 
 def command(engine: CliEngine):
-
     """
     Decorator for creating commands and assigning them to an engine instance
 
