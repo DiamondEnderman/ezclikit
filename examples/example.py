@@ -1,4 +1,4 @@
-from src.ezclikit import CliEngine, Command, CommandList, command
+from ..src.ezclikit import CliEngine, Command, CommandList, command
 
 #------------------------------------------------------------------------
 
