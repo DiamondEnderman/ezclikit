@@ -188,9 +188,11 @@ class CliEngine:
         print("Exit called, closing program...")
 
     def exit(self) -> None:
+        """Closes the program."""
         self._is_running = False
 
     def quit(self) -> None:
+        """Closes the program."""
         self.exit()
 
     def command(self, func: F) -> F:

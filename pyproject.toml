@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ezclikit"
-version = "0.1.0"
+version = "0.1.1"
 description = "Ultra-lightweight CLI engine built for maximum developer ease of use."
 readme = "README.md"
 authors = [{ name = "DiamondEnderman" }]
