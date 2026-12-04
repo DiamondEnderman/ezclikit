@@ -54,6 +54,13 @@ class Command:
     def run(self, *args: Any) -> None:
         self.callback(*args)
 
+    def print_documentation(self) -> None:
+        print(self.documentation)
+
+    def __str__(self) -> str:
+        string_interpretation = f"{self.name} -> {self.summary}"
+        return string_interpretation
+
 @dataclass(config=PydanticDefaults.STRICT)
 class CommandList:
     """
@@ -149,8 +156,11 @@ class CommandList:
     def __len__(self) -> int:
         return len(self.commands)
 
-    def __repr__(self) -> str:
-        return f"Commands: {self.commands}"
+    def __str__(self) -> str:
+        if not self.commands:
+            return "Commands not registered."
+
+        return "\n".join(str(command) for command in self.commands)
 
     def _get_lookup_map(self) -> dict[str, Command]:
         lookup_map = {}
@@ -212,13 +222,10 @@ class CliEngine:
                 print("Command not found.")
                 return
 
-            print(self.commands[command].documentation)
+            self.commands[command].print_documentation()
             return
 
-        summary_table = self.commands.get_summary_table()
-        for command_name, command_summary in summary_table.items():
-            message_line = f"{command_name} -> {command_summary}"
-            print(message_line)
+        print(self.commands)
 
     def _pack_default_commands(self) -> None:
         """
@@ -302,7 +309,6 @@ def command(engine: CliEngine):
 
 if __name__ == "__main__":
     #This is an example for implementation
-
     test_engine = CliEngine(package_name="test")
 
     @command(test_engine)
