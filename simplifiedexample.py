@@ -1,4 +1,4 @@
-from ..src.ezclikit import CliEngine
+from src.ezclikit import CliEngine
 
 #Create the engine instance
 example_engine = CliEngine(package_name="Simplified Example")
