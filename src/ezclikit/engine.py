@@ -1,11 +1,12 @@
 import shlex
 from typing import Any, Final, Optional
 
-from ._typealiases import ArgTuple, CommandDecorator, DefaultCommand, F, TokensTuple
+from ._typealiases import ArgTuple, Decorator, DefaultCommand, F, TokensTuple
 from .commandclass import Command, CommandList
 
 _DEFAULT_HELP_LINE: Final[str] = "Use 'help' for a list of available commands."
-_INTERRUPTED: Final = None
+_SYNTAX_INTERRUPTED: Final = sentinel("_SYNTAX_INTERRUPTED")
+_KEYBOARD_INTERRUPTED: Final = sentinel("_KEYBOARD_INTERRUPTED")
 
 class CliEngine:
     def __init__(self, package_name: str, help_line: Optional[str] = None, commands: Optional[CommandList] = None) -> None:
@@ -78,25 +79,25 @@ class CliEngine:
         self._print_package_name()
         self._print_help_line()
 
-    def _get_input(self) -> str | None:
+    def _get_input(self) -> str | _KEYBOARD_INTERRUPTED:
         try:
             user_input: str = input(self._prompt)
         except (KeyboardInterrupt, EOFError):
-            return _INTERRUPTED
+            return _KEYBOARD_INTERRUPTED
         return user_input
 
     def _clean_input(self, raw_input: str) -> str:
         clean_input: str = raw_input.strip().removeprefix("/")
         return clean_input
 
-    def _get_tokens(self, raw_input: str) -> TokensTuple | None:
+    def _get_tokens(self, raw_input: str) -> TokensTuple | _SYNTAX_INTERRUPTED:
         clean_input: str = self._clean_input(raw_input)
 
         try:
             tokens: list[str] = shlex.split(s=clean_input, comments=False)
         except ValueError:
             print("Syntax error: unclosed quote.")
-            return None
+            return _SYNTAX_INTERRUPTED
 
         return tuple(tokens)
 
@@ -108,11 +109,16 @@ class CliEngine:
         args: ArgTuple = tokens[1:]
         return args
 
+    def _print_command_return(self, return_value: Any) -> None:
+        if return_value is None:
+            return
+        print()
+        print(return_value)
+        print()
+
     def _dispatch_command(self, tokens: TokensTuple) -> None:
         #FIXME
         #type validation crashes CLI
-        print() #This is just here for formatting
-
         trigger: str = self._get_trigger(tokens)
         if trigger not in self.commands.get_names():
             print("Command not found.")
@@ -121,25 +127,23 @@ class CliEngine:
         args: ArgTuple = self._get_arguments(tokens)
 
         return_value: Any = self.commands[trigger].run(*args)
-        if return_value is not None:  
-            print(return_value)
-        print() #This is also here for formatting
+        self._print_command_return(return_value=return_value)
     
     def _main_loop(self) -> None:
         while self._is_running:
-            raw_input: str | None = self._get_input()
-            if raw_input is None:
+            raw_input: str | _KEYBOARD_INTERRUPTED = self._get_input()
+            if raw_input is _KEYBOARD_INTERRUPTED:
                 break
 
-            tokens: TokensTuple | None = self._get_tokens(raw_input)
-            if not tokens:
+            tokens: TokensTuple | _SYNTAX_INTERRUPTED = self._get_tokens(raw_input)
+            if tokens is _SYNTAX_INTERRUPTED:
                 continue
 
             self._dispatch_command(tokens)
 
         self.exit()
 
-def command(engine: CliEngine) -> CommandDecorator:
+def command(engine: CliEngine) -> Decorator:
     """
     Decorator for creating commands and assigning them to an engine instance.
 

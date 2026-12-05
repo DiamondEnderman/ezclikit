@@ -148,7 +148,7 @@ class CommandList:
         self.commands.append(command)
         self._update_lookup_map()
 
-    def merge(self, other: Optional["CommandList"]) -> None:
+    def merge(self, other: Optional[CommandList]) -> None:
         """
         Merges another CommandList instance by registering it to the end of the current one
         """

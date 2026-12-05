@@ -1,15 +1,15 @@
 from collections.abc import Callable
-from typing import Any, Protocol, TypeAlias, TypeVar
+from typing import Any, Protocol, TypeVar
 
-AnyFunc: TypeAlias = Callable[..., Any]
+type AnyFunc = Callable[..., Any]
 
 F = TypeVar("F", bound=AnyFunc)
 
-class CommandDecorator(Protocol):
+class Decorator(Protocol):
     def __call__(self, func: F) -> F: ...
 
-TokensTuple: TypeAlias = tuple[str, ...]
-ArgTuple: TypeAlias = TokensTuple
+type TokensTuple = tuple[str, ...]
+type ArgTuple = TokensTuple
 
-DefaultCommand: TypeAlias = None
+type DefaultCommand = None
 """This doesnt return anything, this type hint just signals that it is a default command"""
