@@ -16,24 +16,23 @@ def add_numbers(a: int, b:int) -> int:
 
     This docstring will be parsed and fully displayed when the "help add_numbers" command is ran
     """
-    total: int = a + b
-    print(total)
-    return total
+    return a + b
     #arguments and returns are type validated by pydantic
+    #returns will be printed to the CLI
 
 @command(engine=example_engine) 
 #This is another way to use the decorator.
 #This factory is mainly designed for when dynamic assignment of commands to engines is needed
-def subtract_numbers(a: int, b: int) -> None:
+def subtract_numbers(a: int, b: int) -> int:
     """
     Subtracts second arg given from the first arg
     """
-    print (a - b)
+    return a - b
 
 #------------------------------------------------------------------------
 
-def _multiply_numbers(a: int, b: int) -> None:
-    print(a * b)
+def _multiply_numbers(a: int, b: int) -> int:
+    return a * b
 
 #This is an example of an instantiated command
 multiply_command = Command(
@@ -60,8 +59,10 @@ example_engine.commands.register(command=multiply_command)
 #if you want, you can manually create command lists that you can register commands to
 example_list = CommandList()
 
-def _divide_numbers(a: int, b: int) -> None:
-    print(round(number=a/b, ndigits=2))
+def _divide_numbers(a: int, b: int) -> float:
+    if b == 0:
+        raise ValueError("Cannot divide by 0")
+    return round(number=a/b, ndigits=2)
 
 divide_command = Command(
     name = "divide-numbers",

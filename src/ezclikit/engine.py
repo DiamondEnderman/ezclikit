@@ -1,5 +1,5 @@
 import shlex
-from typing import Final, Optional
+from typing import Any, Final, Optional
 
 from ._typealiases import ArgTuple, CommandDecorator, DefaultCommand, F, TokensTuple
 from .commandclass import Command, CommandList
@@ -111,6 +111,8 @@ class CliEngine:
     def _dispatch_command(self, tokens: TokensTuple) -> None:
         #FIXME
         #type validation crashes CLI
+        print() #This is just here for formatting
+
         trigger: str = self._get_trigger(tokens)
         if trigger not in self.commands.get_names():
             print("Command not found.")
@@ -118,7 +120,10 @@ class CliEngine:
 
         args: ArgTuple = self._get_arguments(tokens)
 
-        self.commands[trigger].run(*args)
+        return_value: Any = self.commands[trigger].run(*args)
+        if return_value is not None:  
+            print(return_value)
+        print() #This is also here for formatting
     
     def _main_loop(self) -> None:
         while self._is_running:
@@ -130,9 +135,7 @@ class CliEngine:
             if not tokens:
                 continue
 
-            print() #This is just to make it look prettier
             self._dispatch_command(tokens)
-            print() #Also just a prettier thing
 
         self.exit()
 

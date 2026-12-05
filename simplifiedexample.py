@@ -11,9 +11,7 @@ def add(a: int, b: int) -> int:
 
     In-CLI documentation will be done via docstrings, the first line should always be a summary.
     """
-    total: int = a + b
-    print(total)
-    return total
+    return a + b
 
 #run the engine
 example_engine.run()

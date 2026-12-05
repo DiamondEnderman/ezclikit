@@ -48,6 +48,9 @@ def _get_func_data(func: AnyFunc) -> dict:
 
 @dataclass(config=PydanticDefaults.STRICT_FROZEN)
 class Command:
+    #TODO
+    #I want to be able to have an argument for case sensitivity
+    #so that users can allow stuff like "HELP", "Help", etc..
     """
         Creates a command object
     """
@@ -87,14 +90,13 @@ class Command:
     def __post_init__(self) -> None:
         self._format_name()
 
-    def run(self, *args: Any) -> None:
-        self.callback(*args)
+    def run(self, *args: Any) -> Any:
+        return self.callback(*args)
 
     def print_documentation(self) -> None:
         print(self.documentation)
 
     def _format_name(self) -> None:
-
         formatted_name: str = _kebab_case(func_name=self.name)
         object.__setattr__(self, "name", formatted_name)
 
