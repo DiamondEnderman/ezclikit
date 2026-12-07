@@ -1,13 +1,14 @@
+from argparse import ArgumentParser
 from collections.abc import Iterator
 from dataclasses import field
-from inspect import cleandoc
+from inspect import cleandoc, signature
 from typing import Any, Optional, Self, overload
 
 from pydantic import validate_call
 from pydantic.dataclasses import dataclass
 
 from ._pydanticdefaults import PydanticDefaults
-from ._typealiases import AnyFunc
+from ._typealiases import DefinedFunc
 
 
 class InternalCommandRegistryError(Exception):
@@ -17,9 +18,9 @@ class InternalCommandRegistryError(Exception):
 
 def _kebab_case(func_name: str) -> str:
     """
-        Turns all functions names into kebab case
+    Turns all function names into kebab case
     """
-    #so what I am going to do here is a split then reformat
+    #so what I am going to do here is a normalize, split, then reformat
     intermediate: str = func_name.replace("_", " ").replace("-", " ")
     token_list: list[str] = intermediate.split()
     if not token_list:
@@ -28,7 +29,7 @@ def _kebab_case(func_name: str) -> str:
 
     return formatted_name.lower()
 
-def _get_func_data(func: AnyFunc) -> dict:
+def _get_func_data(func: DefinedFunc) -> dict:
     raw_doc: str = func.__doc__ or "No Documentation Given"
 
     name: str = func.__name__
@@ -45,6 +46,10 @@ def _get_func_data(func: AnyFunc) -> dict:
     }
 
     return data
+
+def _get_func_args(func: DefinedFunc): ... #TODO
+
+def _get_arg_parser(func: DefinedFunc) -> ArgumentParser: ... #TODO
 
 @dataclass(config=PydanticDefaults.STRICT_FROZEN)
 class Command:
@@ -71,12 +76,15 @@ class Command:
             Commands with names that start with "_" or "-" should be avoided
             as a leading "-" is generally an indicator for a flag
     """
+    #FIXME commands not created using decorators will not have pydantic validate_call on callback
     summary: str
     documentation: str
-    callback: AnyFunc #As of right now, only works with standard python functions
+    callback: DefinedFunc #As of right now, only works with standard python functions
+
+    argument_parser: ArgumentParser = field(default=ArgumentParser(), init=False) #FIXME, I need to finish out kwarg parsing
 
     @classmethod
-    def from_callable(cls, func: AnyFunc) -> Self: #TODO I will add overrides to name, summary, and documentation
+    def from_callable(cls, func: DefinedFunc) -> Self: #TODO I will add overrides to name, summary, and documentation
         """
         Returns a Command instance, type validated by pydantic
 
@@ -84,25 +92,27 @@ class Command:
 
         Coerces values into their respective data types if possible
         """
-        validated_func: AnyFunc = validate_call(config=PydanticDefaults.COERCE, validate_return=True)(func)
+        validated_func: DefinedFunc = validate_call(config=PydanticDefaults.COERCE, validate_return=True)(func)
         return cls(**_get_func_data(func), callback = validated_func)
 
     def __post_init__(self) -> None:
         self._format_name()
 
-    def run(self, *args: Any) -> Any:
-        return self.callback(*args)
+    def run(self, *args: Any, **kwargs: Any) -> Any:
+        return self.callback(*args, **kwargs)
 
     def print_documentation(self) -> None:
         print(self.documentation)
+
+    def __str__(self) -> str:
+        string_interpretation: str = f"{self.name} -> {self.summary}"
+        return string_interpretation
 
     def _format_name(self) -> None:
         formatted_name: str = _kebab_case(func_name=self.name)
         object.__setattr__(self, "name", formatted_name)
 
-    def __str__(self) -> str:
-        string_interpretation: str = f"{self.name} -> {self.summary}"
-        return string_interpretation
+    def _pack_arguments(self) -> None: ... #TODO
 
 @dataclass(config=PydanticDefaults.STRICT)
 class CommandList:

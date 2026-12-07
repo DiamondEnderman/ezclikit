@@ -1,9 +1,14 @@
 from collections.abc import Callable
 from typing import Any, Protocol, TypeVar
 
-type AnyFunc = Callable[..., Any]
+type DefinedFunc = Callable[..., Any]
+"""
+Type alias for basic python callables using "def".
 
-F = TypeVar("F", bound=AnyFunc)
+Otherwise known as functions. -.-
+"""
+
+F = TypeVar("F", bound=DefinedFunc)
 
 class Decorator(Protocol):
     def __call__(self, func: F) -> F: ...
