@@ -18,3 +18,6 @@ type ArgTuple = TokensTuple
 
 type DefaultCommand = None
 """This doesnt return anything, this type hint just signals that it is a default command"""
+
+type PositionalArgs = list[Any]
+type KeywordArgs = dict[str, Any]

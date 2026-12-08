@@ -1,7 +1,6 @@
-from argparse import ArgumentParser
 from collections.abc import Iterator
 from dataclasses import field
-from inspect import cleandoc, signature
+from inspect import cleandoc
 from typing import Any, Optional, Self, overload
 
 from pydantic import validate_call
@@ -47,10 +46,6 @@ def _get_func_data(func: DefinedFunc) -> dict:
 
     return data
 
-def _get_func_args(func: DefinedFunc): ... #TODO
-
-def _get_arg_parser(func: DefinedFunc) -> ArgumentParser: ... #TODO
-
 @dataclass(config=PydanticDefaults.STRICT_FROZEN)
 class Command:
     #TODO
@@ -81,8 +76,6 @@ class Command:
     documentation: str
     callback: DefinedFunc #As of right now, only works with standard python functions
 
-    argument_parser: ArgumentParser = field(default=ArgumentParser(), init=False) #FIXME, I need to finish out kwarg parsing
-
     @classmethod
     def from_callable(cls, func: DefinedFunc) -> Self: #TODO I will add overrides to name, summary, and documentation
         """
@@ -112,7 +105,6 @@ class Command:
         formatted_name: str = _kebab_case(func_name=self.name)
         object.__setattr__(self, "name", formatted_name)
 
-    def _pack_arguments(self) -> None: ... #TODO
 
 @dataclass(config=PydanticDefaults.STRICT)
 class CommandList:
