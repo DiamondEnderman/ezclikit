@@ -2,17 +2,17 @@ import shlex
 from typing import Any, Final, Optional
 
 from ._typealiases import ArgTuple, Decorator, DefaultCommand, F, TokensTuple
-from .commandstructures import Command, CommandList
+from .commandstructures import _CommandRegistry, _ParsedCommand
 
 _DEFAULT_HELP_LINE: Final[str] = "Use 'help' for a list of available commands."
 _SYNTAX_INTERRUPTED: Final = sentinel("_SYNTAX_INTERRUPTED")
 _KEYBOARD_INTERRUPTED: Final = sentinel("_KEYBOARD_INTERRUPTED")
 
 class CliEngine:
-    def __init__(self, package_name: str, help_line: Optional[str] = None, commands: Optional[CommandList] = None) -> None:
+    def __init__(self, package_name: str, help_line: Optional[str] = None, commands: Optional[_CommandRegistry] = None) -> None:
         """Main CLI engine."""
         self.help_line: str = help_line or _DEFAULT_HELP_LINE
-        self.commands: CommandList = commands or CommandList()
+        self.commands: _CommandRegistry = commands or _CommandRegistry()
 
         self._package_name: str = package_name
         self._prompt: str = "> "
@@ -33,7 +33,7 @@ class CliEngine:
         Note:
             Command name gets formatted to kebab case in the final Command object.
         """
-        command_obj: Command = Command.from_callable(func)
+        command_obj: _ParsedCommand = _ParsedCommand.from_callable(func)
         self.commands.register(command=command_obj)
         return func
 
@@ -50,11 +50,11 @@ class CliEngine:
         Displays a list of commands. If a command name is given, displays documentation for the command.
         """
         if command is not None:
-            if command not in self.commands.get_names():
+            if command not in self.commands.names:
                 print("Command not found.")
                 return
 
-            self.commands[command].print_documentation()
+            print(self.commands[command].documentation)
             return
 
         print(self.commands)
@@ -117,16 +117,14 @@ class CliEngine:
         print()
 
     def _dispatch_command(self, tokens: TokensTuple) -> None:
-        #FIXME
-        #type validation crashes CLI
         trigger: str = self._get_trigger(tokens)
-        if trigger not in self.commands.get_names():
+        if trigger not in self.commands.names:
             print("Command not found.")
             return
 
         args: ArgTuple = self._get_arguments(tokens)
 
-        return_value: Any = self.commands[trigger].run(*args)
+        return_value: Any = self.commands[trigger].run_with_cli(cli_arg_tokens=args)
         self._print_command_return(return_value=return_value)
     
     def _main_loop(self) -> None:
@@ -136,7 +134,7 @@ class CliEngine:
                 break
 
             tokens: TokensTuple | _SYNTAX_INTERRUPTED = self._get_tokens(raw_input)
-            if tokens is _SYNTAX_INTERRUPTED:
+            if tokens is _SYNTAX_INTERRUPTED or not tokens:
                 continue
 
             self._dispatch_command(tokens)

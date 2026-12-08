@@ -1,12 +1,10 @@
-from argparse import ArgumentParser, Namespace
+from argparse import SUPPRESS, ArgumentParser, BooleanOptionalAction, Namespace
 from collections.abc import Iterator
-from dataclasses import field
 from inspect import Parameter, cleandoc, signature
 from types import MappingProxyType
-from typing import Any, Optional, Self, overload
+from typing import Any, NoReturn, Optional, Self, overload, override
 
 from pydantic import validate_call
-from pydantic.dataclasses import dataclass
 
 from ._pydanticdefaults import PydanticDefaults
 from ._typealiases import ArgTuple, DefinedFunc, KeywordArgs, PositionalArgs
@@ -20,8 +18,11 @@ class InternalCommandRegistryError(Exception):
 def _kebab_case(func_name: str) -> str:
     """
     Turns all function names into kebab case
-    """
-    #so what I am going to do here is a normalize, split, then reformat
+
+    Note:
+        Will strip "_" and "-" from the beginning of function names.
+        This is to align with CLI standards
+    """ 
     intermediate: str = func_name.replace("_", " ").replace("-", " ")
     token_list: list[str] = intermediate.split()
     if not token_list:
@@ -48,16 +49,10 @@ def _get_func_data(func: DefinedFunc) -> dict:
 
     return data
 
-@dataclass(config=PydanticDefaults.STRICT_FROZEN)
 class _BaseCommandStructure:
-    #TODO
-    #I want to be able to have an argument for case sensitivity
-    #so that users can allow stuff like "HELP", "Help", etc..
     """
-        Creates a command object
-    """
-    name: str
-    """
+        Creates a base command object
+
         All command objects have their names formatted to kebab case
 
         Examples:
@@ -73,79 +68,137 @@ class _BaseCommandStructure:
             Commands with names that start with "_" or "-" should be avoided
             as a leading "-" is generally an indicator for a flag
     """
-    #FIXME commands not created using decorators will not have pydantic validate_call on callback
-    summary: str
-    documentation: str
-    callback: DefinedFunc #As of right now, only works with standard python functions
+    def __init__(
+        self, 
+        name: str, 
+        summary: str, 
+        callback: DefinedFunc, 
+        documentation: Optional[str] = None,
+    ) -> None:
+        self._name: str = _kebab_case(func_name=name)
+        self._summary: str = summary
+        self._documentation: str | None = documentation
+        self._callback: DefinedFunc = self._get_validated_callback(callback)
 
     @classmethod
     def from_callable(cls, func: DefinedFunc) -> Self: #TODO I will add overrides to name, summary, and documentation
         """
-        Returns a Command instance, type validated by pydantic
-
-        parses the function data and ties it to Command fields
+        Returns a _BaseCommandStructure instance, type validated by pydantic
+        parses the function data and ties it to _BaseCommandStructure fields
 
         Coerces values into their respective data types if possible
         """
-        validated_func: DefinedFunc = validate_call(config=PydanticDefaults.COERCE, validate_return=True)(func)
-        return cls(**_get_func_data(func), callback = validated_func)
+        return cls(**_get_func_data(func), callback = func)
 
-    def __post_init__(self) -> None:
-        self._format_name()
+    @property
+    def name(self) -> str: return self._name
+    @property
+    def summary(self) -> str: return self._summary
+    @property
+    def documentation(self) -> str: return self._documentation or self._summary
+    @property
+    def callback(self) -> DefinedFunc: return self._callback
 
     def run(self, *args: Any, **kwargs: Any) -> Any:
-        return self.callback(*args, **kwargs)
-
-    def print_documentation(self) -> None:
-        print(self.documentation)
+        return self._callback(*args, **kwargs)
 
     def __str__(self) -> str:
         string_interpretation: str = f"{self.name} -> {self.summary}"
         return string_interpretation
 
-    def _format_name(self) -> None:
-        formatted_name: str = _kebab_case(func_name=self.name)
-        object.__setattr__(self, "name", formatted_name)
+    @staticmethod
+    def _get_validated_callback(func: DefinedFunc) -> DefinedFunc:
+        validated_callback: DefinedFunc = validate_call(config=PydanticDefaults.COERCE, validate_return=True)(func)
+        return validated_callback
 
-#I decided to pull functionality into this class from the original command class
+class CommandParseError(Exception): ...
+
+class _CustomArgParser(ArgumentParser):
+    @override
+    def error(self, message: str) -> NoReturn:
+        raise CommandParseError(message)
+
+    @override
+    def exit(self, status: int = 0, message: Optional[str] = None) -> NoReturn:
+        if message:
+            raise CommandParseError(message)
+        raise CommandParseError(f"Status Code: {status}")
 
 #TODO I will eventually add OOP building but for now this will definitely work with the normal
 #decorator structure of the project
-class ParsedCommand:
-    def __init__(self, command: _BaseCommandStructure) -> None:
-        self.command: _BaseCommandStructure = command
+class _ParsedCommand(_BaseCommandStructure):
+    #TODO
+    #I want to be able to have an argument for case sensitivity
+    #so that users can allow stuff like "HELP", "Help", etc..
+    def __init__(
+        self, 
+        name: str, 
+        summary: str, 
+        callback: DefinedFunc, 
+        documentation: Optional[str] = None,
+    ) -> None:
+        super().__init__(name, summary, callback, documentation)
 
-        self._parameters: MappingProxyType[str, Parameter] = signature(self.command.callback).parameters
+        self._parameters: MappingProxyType[str, Parameter] = signature(self.callback, eval_str=True).parameters
         self._kw_params: list[str] = self._get_kw_params()
 
-        self.parser: ArgumentParser = self._get_parser()
+        self._parser: _CustomArgParser = _CustomArgParser(prog=self.name, add_help=False, exit_on_error=False)
+        self._pack_arguments()
+
+    @property
+    def parser(self) -> _CustomArgParser: return self._parser
 
     def run_with_cli(self, cli_arg_tokens: ArgTuple) -> Any:
+        """
+        Runs the underlying function with parsed CLI input tokens
+        """
         pos_args, kw_args = self._split_arguments(cli_arg_tokens)
 
-        return self.command.run(*pos_args, **kw_args)
+        return self.run(*pos_args, **kw_args)
 
-    def _get_parser(self) -> ArgumentParser:
-        parser = ArgumentParser(add_help=False, exit_on_error=False)
+    def _register_positional(self, param_name: str, param_obj: Parameter, metavar: str) -> None:
+            if param_obj.default is not Parameter.empty:
+                self._parser.add_argument(param_name, nargs="?", default=param_obj.default, metavar=metavar)
+                return
 
+            self._parser.add_argument(param_name, metavar=metavar)
+
+    def _register_kwarg(self, param_obj: Parameter, metavar: str) -> None:
+            flag_name: str = f"--{metavar}"
+            if param_obj.annotation is bool:
+                if param_obj.default is not Parameter.empty:
+                    self._parser.add_argument(flag_name, action=BooleanOptionalAction, default=param_obj.default, metavar=metavar)
+                    return
+                self._parser.add_argument(flag_name, action=BooleanOptionalAction, default=SUPPRESS, required=True, metavar=metavar)
+                return
+
+            if param_obj.default is Parameter.empty:
+                self._parser.add_argument(flag_name, required=True, metavar=metavar)
+                return
+
+            self._parser.add_argument(flag_name, default=param_obj.default, metavar=metavar)
+
+    def _pack_arguments(self) -> None:
         for param_name, param_obj in self._parameters.items():
-            if param_obj.default is not Parameter.empty or param_obj.kind is Parameter.KEYWORD_ONLY:
-                flag_name: str = f"--{param_name.replace('_', "-")}"
-                if param_obj.default is Parameter.empty:
-                    parser.add_argument(flag_name, required=True)
-                    continue
+            metavar: str = param_name.replace('_', "-")
+            match param_obj.kind:
+                case Parameter.POSITIONAL_ONLY | Parameter.POSITIONAL_OR_KEYWORD:
+                    self._register_positional(param_name, param_obj, metavar)
 
-                parser.add_argument(flag_name, default=param_obj.default)
-                continue
+                case Parameter.VAR_POSITIONAL:
+                    self._parser.add_argument(param_name, nargs="*", metavar=metavar)
 
-            parser.add_argument(param_name)
-        return parser
+                case Parameter.KEYWORD_ONLY:
+                    self._register_kwarg(param_obj, metavar)
+
+                case Parameter.VAR_KEYWORD:
+                    raise TypeError("Cannot parse kwargs as arguments")
 
     def _get_kw_params(self) -> list[str]:
         kw_params: list[str] = []
 
         for param_name, param_obj in self._parameters.items():
-            if param_obj.default is not Parameter.empty or param_obj.kind is Parameter.KEYWORD_ONLY:
+            if param_obj.kind is Parameter.KEYWORD_ONLY:
                 kw_params.append(param_name)
 
         return kw_params
@@ -158,6 +211,10 @@ class ParsedCommand:
         kw_args: KeywordArgs = {}
 
         for arg_name, arg_value in raw_values.items():
+            if self._parameters[arg_name].kind is Parameter.VAR_POSITIONAL:
+                pos_args.extend(arg_value)
+                continue
+
             if arg_name in self._kw_params:
                 kw_args[arg_name] = arg_value
                 continue
@@ -166,31 +223,7 @@ class ParsedCommand:
 
         return pos_args, kw_args
 
-type _ComRegLookupMap = dict[str, dict[str, _BaseCommandStructure |ParsedCommand]]
-
-#REWRITING COMMAND LIST as a backend facing command registry
 class _CommandRegistry:
-    def __init__(self, commands: list[_BaseCommandStructure]):
-        self._base_commands: list[_BaseCommandStructure] = commands
-        self.commands: list[ParsedCommand] = self._get_parsed_commands()
-
-        self._lookup_map: _ComRegLookupMap = self._get_lookup_map()
-
-    def _get_lookup_map(self) -> _ComRegLookupMap: ...
-
-    def _get_parsed_commands(self) -> list[ParsedCommand]:
-        parsed_list: list[ParsedCommand] = []
-        for command in self._base_commands:
-            parsed_list.append(ParsedCommand(command))
-
-        return parsed_list
-
-
-
-#THIS WILL BE REWORKED TO BE THE FORWARD FACING COMMANDLIST
-#Probably subclassing _CommandRegistry
-@dataclass(config=PydanticDefaults.STRICT)
-class CommandList:
     """
     List of commands with a dictionary lookup map.
 
@@ -199,8 +232,22 @@ class CommandList:
 
     __getitem__ is overloaded to work with both integer and key lookups.
     """
-    commands: list[CommandStructure] = field(default_factory=list)
-    _lookup_map: dict[str, CommandStructure] = field(default_factory=dict, init=False)
+    def __init__(self, commands: Optional[list[_ParsedCommand]] = None) -> None:
+        #TODO
+        #in the forward facing CommandList, this will need to be both overriden and overloaded to accept lists of normal functions
+        self._commands: list[_ParsedCommand]
+
+        if commands is None:
+            self._commands = []
+        else:
+            self._commands = commands.copy()
+        
+        self._lookup_map: dict[str, _ParsedCommand] = self._get_lookup_map()
+        self._names: tuple[str, ...] = self._get_names()
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        return self._names
 
     class KeyTypeError(Exception):
         def __init__(self, key: Any) -> None:
@@ -209,60 +256,38 @@ class CommandList:
             super().__init__(message)
 
     class DuplicateCommandError(Exception):
-        def __init__(self, command: Command) -> None:
+        def __init__(self, command: _ParsedCommand) -> None:
             message: str = f"Duplicate command found -> {command.name}"
             super().__init__(message)
 
-    def __post_init__(self) -> None:
+    def register(self, command: _ParsedCommand) -> None:
         """
-        Sets the lookup map on instantiation
-        """
-        self._update_lookup_map()
+        Registers a command.
 
-    def register(self, command: Command) -> None:
-        """
-        Registers a command within the commands field.
-
-        This method should be used instead of calling CommandList.commands.append(),
-        since it checks for duplicates and updates the lookup map
-
-        Note:
-            if duplicate entries are found, throws "DuplicateCommandError"
+        if duplicate entries are found, throws "DuplicateCommandError"
         """
         self._check_for_duplicate_registered(command)
-        self.commands.append(command)
-        self._update_lookup_map()
+        self._commands.append(command)
+        self._update()
 
-    def merge(self, other: Optional[CommandList]) -> None:
+    def merge(self, other: _CommandRegistry) -> None: #TODO add an overload for merge that take basic lists of functions and turns them into parsed functions
         """
         Merges another CommandList instance by registering it to the end of the current one
         """
-        if other is None or not other.commands:
+        if not other._commands:
             return
 
-        for command in other.commands:
+        for command in other._commands:
             self._check_for_duplicate_registered(command)
 
-        self.commands.extend(other.commands)
-
-        self._update_lookup_map()
-
-    def get_names(self) -> tuple[str, ...]:
-        return tuple(self._lookup_map.keys())
-
-    def get_summary_table(self) -> dict[str, str]:
-        summaries: dict[str, str] = {}
-
-        for command in self.commands:
-            summaries[command.name] = command.summary
-
-        return summaries
+        self._commands.extend(other._commands)
+        self._update()
 
     @overload
-    def __getitem__(self, key: int) -> Command: ...
+    def __getitem__(self, key: int) -> _ParsedCommand: ...
     @overload
-    def __getitem__(self, key: str) -> Command: ...
-    def __getitem__(self, key: int | str) -> Command:
+    def __getitem__(self, key: str) -> _ParsedCommand: ...
+    def __getitem__(self, key: int | str) -> _ParsedCommand:
         match key:
             case str(): 
                 if key not in self._lookup_map:
@@ -273,27 +298,27 @@ class CommandList:
                 raise self.KeyTypeError(key)
             
             case int(): 
-                return self.commands[key] 
+                return self._commands[key] 
             
             case _: 
                 raise self.KeyTypeError(key)
 
-    def __iter__(self) -> Iterator[Command]:
-        return iter(self.commands)
+    def __iter__(self) -> Iterator[_ParsedCommand]:
+        return iter(self._commands)
 
     def __len__(self) -> int:
-        return len(self.commands)
+        return len(self._commands)
 
     def __str__(self) -> str:
-        if not self.commands:
+        if not self._commands:
             return "Commands not registered."
 
-        return "\n".join(str(object=command) for command in self.commands)
+        return "\n".join(str(object=command) for command in self._commands)
 
-    def _get_lookup_map(self) -> dict[str, Command]:
-        lookup_map: dict[str, Command] = {}
+    def _get_lookup_map(self) -> dict[str, _ParsedCommand]: 
+        lookup_map: dict[str, _ParsedCommand] = {}
 
-        for command in self.commands:
+        for command in self._commands:
             if command.name in lookup_map:
                 raise self.DuplicateCommandError(command)
 
@@ -301,9 +326,13 @@ class CommandList:
 
         return lookup_map
 
-    def _update_lookup_map(self) -> None:
+    def _update(self) -> None:
         self._lookup_map = self._get_lookup_map()
+        self._names = self._get_names()
 
-    def _check_for_duplicate_registered(self, command: Command) -> None:
+    def _get_names(self) -> tuple[str, ...]:
+        return tuple(self._lookup_map.keys())
+
+    def _check_for_duplicate_registered(self, command: _ParsedCommand) -> None:
         if command.name in self._lookup_map:
             raise self.DuplicateCommandError(command)
