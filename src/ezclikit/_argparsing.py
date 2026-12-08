@@ -3,14 +3,18 @@ from inspect import Parameter, signature
 from types import MappingProxyType
 from typing import Any
 
-from ._typealiases import ArgTuple, DefinedFunc, KeywordArgs, PositionalArgs
+from ._typealiases import ArgTuple, KeywordArgs, PositionalArgs
+from .commandstructures import CommandStructure
 
+#I decided to pull functionality into this class from the original command class
 
-class ParsedFunc:
-    def __init__(self, call: DefinedFunc) -> None:
-        self.call: DefinedFunc = call
+#TODO I will eventually add OOP building but for now this will definitely work with the normal
+#decorator structure of the project
+class ParsedCommand:
+    def __init__(self, command: CommandStructure) -> None:
+        self.command: CommandStructure = command
 
-        self._parameters: MappingProxyType[str, Parameter] = signature(self.call).parameters
+        self._parameters: MappingProxyType[str, Parameter] = signature(self.command.callback).parameters
         self._kw_params: list[str] = self._get_kw_params()
 
         self.parser: ArgumentParser = self._get_parser()
@@ -18,7 +22,7 @@ class ParsedFunc:
     def run_with_cli(self, cli_arg_tokens: ArgTuple) -> Any:
         pos_args, kw_args = self._split_arguments(cli_arg_tokens)
 
-        return self.call(*pos_args, **kw_args)
+        return self.command.run(*pos_args, **kw_args)
 
     def _get_parser(self) -> ArgumentParser:
         parser = ArgumentParser(add_help=False, exit_on_error=False)

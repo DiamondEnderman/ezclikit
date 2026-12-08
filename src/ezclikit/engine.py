@@ -2,7 +2,7 @@ import shlex
 from typing import Any, Final, Optional
 
 from ._typealiases import ArgTuple, Decorator, DefaultCommand, F, TokensTuple
-from .commandclass import Command, CommandList
+from .commandstructures import Command, CommandList
 
 _DEFAULT_HELP_LINE: Final[str] = "Use 'help' for a list of available commands."
 _SYNTAX_INTERRUPTED: Final = sentinel("_SYNTAX_INTERRUPTED")
