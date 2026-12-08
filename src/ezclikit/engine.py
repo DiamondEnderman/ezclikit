@@ -1,5 +1,9 @@
 import shlex
+from argparse import ArgumentError
 from typing import Any, Final, Optional
+
+from pydantic import ValidationError
+from pydantic_core import ErrorDetails
 
 from ._typealiases import ArgTuple, Decorator, DefaultCommand, F, TokensTuple
 from .commandstructures import _CommandRegistry, _ParsedCommand
@@ -126,6 +130,30 @@ class CliEngine:
 
         return_value: Any = self.commands[trigger].run_with_cli(cli_arg_tokens=args)
         self._print_command_return(return_value=return_value)
+
+    @staticmethod
+    def _handle_error(error: Exception, /) -> None:
+        match error:
+            #A lot of prints, just to make stuff look pretty
+            case ArgumentError():
+                message: str = error.message
+
+            case ValidationError():
+                errors: list[ErrorDetails] = error.errors(include_input=True)
+                error_messages: list[str] = []
+
+                for e in errors:
+                    msg: str = f"Error on argument '{e['loc'][-1]}': {e['msg']}"
+                    error_messages.append(msg)
+
+                message: str = "\n".join(error_messages)
+
+            case _:
+                raise error
+
+        print()
+        print(message)
+        print()
     
     def _main_loop(self) -> None:
         while self._is_running:
@@ -137,7 +165,10 @@ class CliEngine:
             if tokens is _SYNTAX_INTERRUPTED or not tokens:
                 continue
 
-            self._dispatch_command(tokens)
+            try:
+                self._dispatch_command(tokens)
+            except (ArgumentError, ValidationError) as err:
+                self._handle_error(err)
 
         self.exit()
 
