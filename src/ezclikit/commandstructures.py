@@ -81,14 +81,32 @@ class _BaseCommandStructure:
         self._callback: DefinedFunc = self._get_validated_callback(callback)
 
     @classmethod
-    def from_callable(cls, func: DefinedFunc) -> Self: #TODO I will add overrides to name, summary, and documentation
+    def from_callable(
+        cls, 
+        func: DefinedFunc,
+        *,
+        name: Optional[str] = None, 
+        summary: Optional[str] = None,
+        documentation: Optional[str] = None
+    ) -> Self:
         """
         Returns a _BaseCommandStructure instance, type validated by pydantic
         parses the function data and ties it to _BaseCommandStructure fields
 
         Coerces values into their respective data types if possible
         """
-        return cls(**_get_func_data(func), callback = func)
+        func_data = _get_func_data(func)
+        cls_name = name or func_data["name"]
+        cls_documentation = documentation or func_data["documentation"]
+        cls_summary = summary or func_data["summary"]
+
+
+        return cls(
+            name = cls_name, 
+            documentation = cls_documentation, 
+            summary = cls_summary,
+            callback = func
+        )
 
     @property
     def name(self) -> str: return self._name

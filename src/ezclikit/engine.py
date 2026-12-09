@@ -6,7 +6,7 @@ from typing import Any, Final, Optional
 from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
-from ._typealiases import ArgTuple, Decorator, DefaultCommand, F, TokensTuple
+from ._typealiases import ArgTuple, DefaultCommand, F, TokensTuple
 from .commandstructures import _CommandRegistry, _ParsedCommand
 
 _DEFAULT_HELP_LINE: Final[str] = "Use 'help' for a list of available commands."
@@ -31,14 +31,26 @@ class CliEngine:
         self._main_loop()
         print("Exit called, closing program...")
 
-    def command(self, func: F) -> F:
+    def command(
+        self, 
+        func: F,
+        *,
+        name: Optional[str] = None, 
+        summary: Optional[str] = None,
+        documentation: Optional[str] = None
+    ) -> F:
         """
         Decorator for assigning python functions as commands.
 
         Note:
             Command name gets formatted to kebab case in the final Command object.
         """
-        command_obj: _ParsedCommand = _ParsedCommand.from_callable(func)
+        command_obj: _ParsedCommand = _ParsedCommand.from_callable(
+            func=func,
+            name=name,
+            summary=summary,
+            documentation=documentation,
+        )
         self.commands.register(command=command_obj)
         return func
 
@@ -184,7 +196,16 @@ class CliEngine:
 
         self.exit()
 
-def command(engine: CliEngine) -> Decorator:
+#FIXME
+#THIS SHIT DONT WORK
+def command(
+    func: F,
+    engine: CliEngine,
+    *,
+    name: Optional[str] = None, 
+    summary: Optional[str] = None,
+    documentation: Optional[str] = None
+) -> F:
     """
     Decorator for creating commands and assigning them to an engine instance.
 
@@ -193,4 +214,9 @@ def command(engine: CliEngine) -> Decorator:
     Note:
         Command name gets formatted to kebab case in the final Command object.
     """
-    return engine.command
+    return engine.command(
+        func=func,
+        name=name,
+        summary=summary,
+        documentation=documentation
+    )
