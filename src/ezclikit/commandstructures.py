@@ -303,6 +303,21 @@ class _CommandRegistry:
             case _: 
                 raise self.KeyTypeError(key)
 
+    @overload
+    def __contains__(self, item: str) -> bool: ...
+    @overload
+    def __contains__(self, item: _BaseCommandStructure) -> bool: ...
+    def __contains__(self, item: object) -> bool:
+        match item:
+            case str():
+                return item in self._lookup_map
+
+            case _BaseCommandStructure(): 
+                return item.name in self._lookup_map
+
+            case _:
+                return False
+            
     def __iter__(self) -> Iterator[_ParsedCommand]:
         return iter(self._commands)
 
@@ -334,5 +349,5 @@ class _CommandRegistry:
         return tuple(self._lookup_map.keys())
 
     def _check_for_duplicate_registered(self, command: _ParsedCommand) -> None:
-        if command.name in self._lookup_map:
+        if command in self:
             raise self.DuplicateCommandError(command)

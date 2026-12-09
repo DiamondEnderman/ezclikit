@@ -1,3 +1,4 @@
+import readline
 import shlex
 from argparse import ArgumentError
 from typing import Any, Final, Optional
@@ -78,10 +79,21 @@ class CliEngine:
         message: str = self.help_line
         print(message)
 
+    def _completer(self, text: str, state: int) -> str | None:
+        matches = [cmd.name for cmd in self.commands if cmd.name.startswith(text)]
+
+        if state >= len(matches):
+            return None
+
+        return matches[state]
+
     def _initialize_run(self) -> None:
         self._is_running = True
         self._print_package_name()
         self._print_help_line()
+
+        readline.parse_and_bind("tab: complete")
+        readline.set_completer(self._completer)
 
     def _get_input(self) -> str | _KEYBOARD_INTERRUPTED:
         try:
