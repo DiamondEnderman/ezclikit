@@ -104,8 +104,11 @@ class CliEngine:
         self._print_package_name()
         self._print_help_line()
 
-        readline.parse_and_bind("tab: complete")
-        readline.set_completer(self._completer)
+        readline.parse_and_bind("tab: complete") # pyright: ignore[reportAttributeAccessIssue]
+        readline.set_completer(self._completer) # pyright: ignore[reportAttributeAccessIssue]
+        #These readline functions are evaluated at runtime
+
+        #Don't ask me why, I didnt make pyreadline3.
 
     def _get_input(self) -> str | _KEYBOARD_INTERRUPTED:
         try:
