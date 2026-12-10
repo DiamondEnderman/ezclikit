@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any, Protocol, TypeVar
 
 type DefinedFunc = Callable[..., Any]
 """
@@ -9,6 +9,9 @@ Otherwise known as functions. -.-
 """
 
 F = TypeVar("F", bound=DefinedFunc)
+
+class Decorator(Protocol):
+    def __call__(self, func: F) -> F: ...
 
 type TokensTuple = tuple[str, ...]
 type ArgTuple = TokensTuple

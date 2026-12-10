@@ -6,7 +6,13 @@ from typing import Any, Final, Optional
 from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
-from ._typealiases import ArgTuple, DefaultCommand, F, TokensTuple
+from ._typealiases import (
+    ArgTuple,
+    Decorator,
+    DefaultCommand,
+    F,
+    TokensTuple,
+)
 from .commandstructures import _CommandRegistry, _ParsedCommand
 
 _DEFAULT_HELP_LINE: Final[str] = "Use 'help' for a list of available commands."
@@ -199,16 +205,13 @@ class CliEngine:
 
         self.exit()
 
-#FIXME
-#THIS SHIT DONT WORK
 def command(
-    func: F,
     engine: CliEngine,
     *,
     name: Optional[str] = None, 
     summary: Optional[str] = None,
     documentation: Optional[str] = None
-) -> F:
+) -> Decorator:
     """
     Decorator for creating commands and assigning them to an engine instance.
 
@@ -217,9 +220,12 @@ def command(
     Note:
         Command name gets formatted to kebab case in the final Command object.
     """
-    return engine.command(
-        func=func,
-        name=name,
-        summary=summary,
-        documentation=documentation
-    )
+    def decorator(func: F) -> F:
+        return engine.command(
+            func,
+            name=name,
+            summary=summary,
+            documentation=documentation
+        )
+
+    return decorator
