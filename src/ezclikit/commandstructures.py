@@ -1,5 +1,5 @@
 from argparse import SUPPRESS, ArgumentParser, BooleanOptionalAction, Namespace
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from inspect import Parameter, cleandoc, signature
 from types import MappingProxyType
 from typing import Any, NoReturn, Optional, Self, overload, override
@@ -288,18 +288,20 @@ class _CommandRegistry:
         self._commands.append(command)
         self._update()
 
-    def merge(self, other: _CommandRegistry) -> None: #TODO add an overload for merge that take basic lists of functions and turns them into parsed functions
-        """
-        Merges another CommandList instance by registering it to the end of the current one
-        """
-        if not other._commands:
-            return
+    @overload
+    def merge(self, other: _CommandRegistry) -> None: ...
+    @overload
+    def merge(self, other: list[DefinedFunc | _ParsedCommand]) -> None: ...
+    def merge(self, other: _CommandRegistry | list[DefinedFunc | _ParsedCommand]) -> None: 
+        match other:
+            case _CommandRegistry():
+                self._handle_merge(other)
 
-        for command in other._commands:
-            self._check_for_duplicate_registered(command)
+            case list():
+                self._handle_list_merge(other)
 
-        self._commands.extend(other._commands)
-        self._update()
+            case _:
+                raise TypeError(f"Invalid argument type for merge: '{type(other).__name__}', expected 'list | _CommandRegistry'")
 
     @overload
     def __getitem__(self, key: int) -> _ParsedCommand: ...
@@ -369,3 +371,34 @@ class _CommandRegistry:
     def _check_for_duplicate_registered(self, command: _ParsedCommand) -> None:
         if command in self:
             raise self.DuplicateCommandError(command)
+
+    def _handle_merge(self, other: _CommandRegistry | list[_ParsedCommand]) -> None:
+        """
+        Handles the merging for either a list of parsed commands or another _CommandRegistry insance
+        """
+        if not other:
+            return
+
+        for command in other:
+            self._check_for_duplicate_registered(command)
+
+        self._commands.extend(other)
+
+    def _handle_list_merge(self, std_list: list[DefinedFunc | _ParsedCommand]):
+        """
+        Merges with standard lists
+        """
+        parsed_list: list[_ParsedCommand] = []
+
+        for item in std_list:
+            match item:
+                case _ParsedCommand():
+                    parsed_list.append(item)
+
+                case Callable():
+                    parsed_list.append(_ParsedCommand.from_callable(item))
+
+                case _:
+                    raise TypeError("All items attempting to be merged must be either callables or parsed commands")
+                    #This is a stylistic choice, I could just have it do nothing since it does hurt
+                    #But I think this will enforce better code from developers
