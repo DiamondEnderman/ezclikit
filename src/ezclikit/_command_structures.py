@@ -31,7 +31,7 @@ def _kebab_case(func_name: str) -> str:
 
     return formatted_name.lower()
 
-def _get_func_data(func: DefinedFunc) -> dict:
+def _get_func_data(func: DefinedFunc) -> dict[str, str]:
     raw_doc: str = func.__doc__ or "No Documentation Given"
 
     name: str = func.__name__
@@ -95,10 +95,10 @@ class _BaseCommandStructure:
 
         Coerces values into their respective data types if possible
         """
-        func_data = _get_func_data(func)
-        cls_name = name or func_data["name"]
-        cls_documentation = documentation or func_data["documentation"]
-        cls_summary = summary or func_data["summary"]
+        func_data: dict[str, str] = _get_func_data(func)
+        cls_name: str = name or func_data["name"]
+        cls_documentation: str = documentation or func_data["documentation"]
+        cls_summary: str = summary or func_data["summary"]
 
 
         return cls(
@@ -185,10 +185,10 @@ class _ParsedCommand(_BaseCommandStructure):
         documentation: str | None = None,
         case_sensitive_call: bool = True
     ) -> Self:
-        func_data = _get_func_data(func)
-        cls_name = name or func_data["name"]
-        cls_documentation = documentation or func_data["documentation"]
-        cls_summary = summary or func_data["summary"]
+        func_data: dict[str, str] = _get_func_data(func)
+        cls_name: str = name or func_data["name"]
+        cls_documentation: str = documentation or func_data["documentation"]
+        cls_summary: str = summary or func_data["summary"]
 
         return cls(
             name = cls_name, 
@@ -347,7 +347,7 @@ class _CommandRegistry:
                 if lowered_key not in self._lookup_map:
                     raise KeyError(f"Command, '{key}' not found.")
 
-                parsed_command = self._lookup_map[lowered_key]
+                parsed_command: _ParsedCommand = self._lookup_map[lowered_key]
                 if parsed_command.case_sensitive_call:
                     if key != parsed_command.name:
                         raise KeyError(f"Command '{key}' is case sensitive.")
@@ -425,7 +425,7 @@ class _CommandRegistry:
 
         self._commands.extend(other)
 
-    def _handle_list_merge(self, std_list: list[DefinedFunc | _ParsedCommand]):
+    def _handle_list_merge(self, std_list: list[DefinedFunc | _ParsedCommand]) -> None:
         """
         Merges with standard lists
         """
@@ -443,3 +443,5 @@ class _CommandRegistry:
                     raise TypeError("All items attempting to be merged must be either callables or parsed commands")
                     #This is a stylistic choice, I could just have it do nothing since it does hurt
                     #But I think this will enforce better code from developers
+
+        self._handle_merge(other=parsed_list)
