@@ -6,8 +6,8 @@ from typing import Any, NoReturn, Optional, Self, overload, override
 
 from pydantic import validate_call
 
-from ._pydanticdefaults import PydanticDefaults
-from ._typealiases import ArgTuple, DefinedFunc, KeywordArgs, PositionalArgs
+from ._type_aliases import ArgTuple, DefinedFunc, KeywordArgs, PositionalArgs
+from .pydantic_defaults import PydanticDefaults
 
 
 class InternalCommandRegistryError(Exception):

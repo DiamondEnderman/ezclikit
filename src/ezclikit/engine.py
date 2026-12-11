@@ -6,14 +6,14 @@ from typing import Any, Final, Optional
 from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
-from ._typealiases import (
+from ._command_structures import _CommandRegistry, _ParsedCommand
+from ._type_aliases import (
     ArgTuple,
     Decorator,
     DefaultCommand,
     F,
     TokensTuple,
 )
-from .commandstructures import _CommandRegistry, _ParsedCommand
 
 _DEFAULT_HELP_LINE: Final[str] = "Use 'help' for a list of available commands."
 _SYNTAX_INTERRUPTED: Final = sentinel("_SYNTAX_INTERRUPTED")
