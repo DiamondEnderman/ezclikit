@@ -43,7 +43,8 @@ class CliEngine:
         *,
         name: Optional[str] = None, 
         summary: Optional[str] = None,
-        documentation: Optional[str] = None
+        documentation: Optional[str] = None,
+        case_sensitive_call: bool = True
     ) -> F:
         """
         Decorator for assigning python functions as commands.
@@ -56,6 +57,7 @@ class CliEngine:
             name=name,
             summary=summary,
             documentation=documentation,
+            case_sensitive_call=case_sensitive_call
         )
         self.commands.register(command=command_obj)
         return func
@@ -86,9 +88,9 @@ class CliEngine:
         """
         This will be expanded as more commands get added.
         """
-        self.command(func=self.help)
-        self.command(func=self.exit)
-        self.command(func=self.quit)
+        self.command(func=self.help, case_sensitive_call=False)
+        self.command(func=self.exit, case_sensitive_call=False)
+        self.command(func=self.quit, case_sensitive_call=False)
 
     def _print_package_name(self) -> None:
         print(self._package_name)
@@ -155,14 +157,13 @@ class CliEngine:
 
     def _dispatch_command(self, tokens: TokensTuple) -> None:
         trigger: str = self._get_trigger(tokens)
-        if trigger not in self.commands.names:
-            print("Command not found.")
-            return
-
         args: ArgTuple = self._get_arguments(tokens)
 
-        return_value: Any = self.commands[trigger].run_with_cli(cli_arg_tokens=args)
-        self._print_command_return(return_value=return_value)
+        try:
+            return_value: Any = self.commands[trigger].run_with_cli(cli_arg_tokens=args)
+            self._print_command_return(return_value=return_value)
+        except KeyError as err:
+            print(err)
 
     @staticmethod
     def _handle_error(error: Exception, /) -> None:
@@ -210,7 +211,8 @@ def command(
     *,
     name: Optional[str] = None, 
     summary: Optional[str] = None,
-    documentation: Optional[str] = None
+    documentation: Optional[str] = None,
+    case_sensitive_call: bool = True
 ) -> Decorator:
     """
     Decorator for creating commands and assigning them to an engine instance.
@@ -225,7 +227,8 @@ def command(
             func,
             name=name,
             summary=summary,
-            documentation=documentation
+            documentation=documentation,
+            case_sensitive_call=case_sensitive_call
         )
 
     return decorator

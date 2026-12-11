@@ -145,15 +145,18 @@ class _CustomArgParser(ArgumentParser):
 #TODO I will eventually add OOP building but for now this will definitely work with the normal
 #decorator structure of the project
 class _ParsedCommand(_BaseCommandStructure):
-    #TODO
-    #I want to be able to have an argument for case sensitivity
-    #so that users can allow stuff like "HELP", "Help", etc..
+    """
+    Structure for parsed commands.
+
+    Inherits from _BaseCommandStructure.
+    """
     def __init__(
         self, 
         name: str, 
         summary: str, 
         callback: DefinedFunc, 
         documentation: Optional[str] = None,
+        case_sensitive_call: bool = True
     ) -> None:
         super().__init__(name, summary, callback, documentation)
 
@@ -163,8 +166,37 @@ class _ParsedCommand(_BaseCommandStructure):
         self._parser: _CustomArgParser = _CustomArgParser(prog=self.name, add_help=False, exit_on_error=False)
         self._pack_arguments()
 
+        self._case_sensitive_call: bool = case_sensitive_call
+
     @property
     def parser(self) -> _CustomArgParser: return self._parser
+
+    @property
+    def case_sensitive_call(self) -> bool: return self._case_sensitive_call
+
+    @override
+    @classmethod
+    def from_callable(
+        cls, 
+        func: Callable[..., Any],
+        *,
+        name: str | None = None,
+        summary: str | None = None,
+        documentation: str | None = None,
+        case_sensitive_call: bool = True
+    ) -> Self:
+        func_data = _get_func_data(func)
+        cls_name = name or func_data["name"]
+        cls_documentation = documentation or func_data["documentation"]
+        cls_summary = summary or func_data["summary"]
+
+        return cls(
+            name = cls_name, 
+            documentation = cls_documentation, 
+            summary = cls_summary,
+            callback = func,
+            case_sensitive_call = case_sensitive_call
+        )
 
     def run_with_cli(self, cli_arg_tokens: ArgTuple) -> Any:
         """
@@ -310,10 +342,19 @@ class _CommandRegistry:
     def __getitem__(self, key: int | str) -> _ParsedCommand:
         match key:
             case str(): 
-                if key not in self._lookup_map:
+                lowered_key: str = key.lower()
+
+                if lowered_key not in self._lookup_map:
                     raise KeyError(f"Command, '{key}' not found.")
-                return self._lookup_map[key]
-            
+
+                parsed_command = self._lookup_map[lowered_key]
+                if parsed_command.case_sensitive_call:
+                    if key != parsed_command.name:
+                        raise KeyError(f"Command '{key}' is case sensitive.")
+                    return self._lookup_map[key]
+                
+                return self._lookup_map[lowered_key]
+
             case bool(): 
                 raise self.KeyTypeError(key)
             
