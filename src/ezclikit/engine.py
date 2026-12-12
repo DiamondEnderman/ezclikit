@@ -1,210 +1,129 @@
-import readline
-import shlex
-from argparse import ArgumentError
-from typing import Any, Final, Optional
+from typing import Optional, cast, override
 
-from pydantic import ValidationError
-from pydantic_core import ErrorDetails
+from pydantic import validate_call
 
-from ._command_structures import _CommandRegistry, _ParsedCommand
-from ._type_aliases import (
-    ArgTuple,
-    Decorator,
-    DefaultCommand,
-    F,
-    TokensTuple,
-)
+from ._engine import EngineCommands, _BaseCliEngine
+from ._type_aliases import Decorator, DefinedFunc
+from .commands import CommandRegistry
+from .pydantic_defaults import PydanticDefaults
 
-_DEFAULT_HELP_LINE: Final[str] = "Use 'help' for a list of available commands."
-_SYNTAX_INTERRUPTED: Final = sentinel("_SYNTAX_INTERRUPTED")
-_KEYBOARD_INTERRUPTED: Final = sentinel("_KEYBOARD_INTERRUPTED")
 
-class CliEngine:
-    def __init__(self, package_name: str, help_line: Optional[str] = None, commands: Optional[_CommandRegistry] = None) -> None:
-        """Main CLI engine."""
-        self.help_line: str = help_line or _DEFAULT_HELP_LINE
-        self.commands: _CommandRegistry = commands or _CommandRegistry()
+class CliEngine(_BaseCliEngine):
+    """
+    CLI engine with built-in help, tab autocomplete, and Pydantic type parsing.
 
-        self._package_name: str = package_name
-        self._prompt: str = "> "
-        self._is_running: bool = False
+    Notes:
+        Parameters before `*` become positional args (optional if given a default),
+        `*args` grabs extra positional tokens, and parameters after `*` become
+        `--kebab-case` flags/options. 
+        
+        `**kwargs` is not supported.
+        
+        Built-in `help`, `exit`, and `quit` commands are added automatically.
+    """
+    @validate_call(config=PydanticDefaults.STRICT)
+    @override
+    def __init__(
+        self, 
+        package_name: str, 
+        *, 
+        help_line: Optional[str] = None, 
+        commands: EngineCommands = None
+    ) -> None:
+        """
+        Sets up the CLI engine and registers built-in commands.
 
-        self._pack_default_commands()
+        Notes:
+            Passing an existing `CommandRegistry` modifies it directly by adding
+            `help`, `exit`, and `quit`—don't share one registry across two engines.
 
+        Args:
+            package_name: Name shown in the startup banner.
+            help_line: Custom hint shown under the banner (defaults to the standard help prompt).
+            commands: Optional `CommandRegistry` or list of commands/functions to load on startup.
+
+        Raises:
+            ValidationError: If any init argument fails strict Pydantic type checks.
+            DuplicateCommandError: If `commands` has duplicates or clashes with `help`, `exit`, or `quit`.
+            TypeError: If `commands` is an unsupported type or contains an invalid item.
+        """
+        com_reg: CommandRegistry
+        match commands:
+            case CommandRegistry():
+                com_reg = commands
+            case list():
+                com_reg = CommandRegistry(commands)
+            case None:
+                com_reg = CommandRegistry()
+            case _:
+                raise TypeError(f"Invalid commands type '{type(commands).__name__}': expected CommandRegistry, list, or None.")
+
+        super().__init__(
+            package_name=package_name,
+            help_line=help_line,
+            commands = com_reg,
+        )
+
+    @property
+    def commands(self) -> CommandRegistry: 
+        return cast(CommandRegistry, self._commands)
+
+    @override
     def run(self) -> None:
-        """Runs the engine loop."""
-        self._initialize_run()
-        self._main_loop()
-        print("Exit called, closing program...")
+        """
+        Starts the CLI loop and keeps reading commands until exited.
 
-    def command(
+        Notes:
+            Prints non-`None` return values automatically and handles CLI syntax or
+            argument validation errors without crashing. Any exceptions raised inside
+            your own command logic will still propagate normally.
+        """
+        super().run()
+
+    @override
+    def command[F: DefinedFunc](
         self, 
         func: F,
         *,
-        name: Optional[str] = None, 
-        summary: Optional[str] = None,
+        name: Optional[str] = None,
+        summary: Optional[str] = None, 
         documentation: Optional[str] = None,
         case_sensitive_call: bool = True
     ) -> F:
         """
-        Decorator for assigning python functions as commands.
+        Decorator that turns a Python function into a CLI command on this engine.
 
-        Note:
-            Command name gets formatted to kebab case in the final Command object.
+        Notes:
+            - Command names are always normalized to lowercase kebab-case.
+            - Functions starting with `_` or using `**kwargs` are rejected.
+            - Put `*` before any parameter you want exposed as a `--flag` instead of a positional arg.
+
+        Args:
+            func: The Python function to register.
+            name: Custom command name (overrides `func.__name__`).
+            summary: Custom one-line summary for `help`.
+            documentation: Custom full help text for `help <command>`.
+            case_sensitive_call: If `True`, typing the command requires exact lowercase;
+                if `False`, mixed-case like `HELP` works too.
+
+        Returns:
+            The original function, untouched.
+
+        Raises:
+            InternalCommandRegistryError: If `func.__name__` starts with `_`.
+            DuplicateCommandError: If that command name is already registered.
+            ValueError: If the name ends up empty after stripping separators.
+            TypeError: If `func` uses `**kwargs`.
         """
-        command_obj: _ParsedCommand = _ParsedCommand.from_callable(
-            func=func,
+        return super().command(
+            func,
             name=name,
             summary=summary,
             documentation=documentation,
             case_sensitive_call=case_sensitive_call
         )
-        self.commands.register(command=command_obj)
-        return func
 
-    def exit(self) -> DefaultCommand:
-        """Closes the program."""
-        self._is_running = False
 
-    def quit(self) -> DefaultCommand:
-        """Closes the program."""
-        self.exit()
-
-    def help(self, command: Optional[str] = None) -> DefaultCommand:
-        """
-        Displays a list of commands. If a command name is given, displays documentation for the command.
-        """
-        if command is not None:
-            if command not in self.commands.names:
-                print("Command not found.")
-                return
-
-            print(self.commands[command].documentation)
-            return
-
-        print(self.commands)
-
-    def _pack_default_commands(self) -> None:
-        """
-        This will be expanded as more commands get added.
-        """
-        self.command(func=self.help, case_sensitive_call=False)
-        self.command(func=self.exit, case_sensitive_call=False)
-        self.command(func=self.quit, case_sensitive_call=False)
-
-    def _print_package_name(self) -> None:
-        print(self._package_name)
-
-    def _print_help_line(self) -> None:
-        message: str = self.help_line
-        print(message)
-
-    def _completer(self, text: str, state: int) -> str | None:
-        matches = [cmd.name for cmd in self.commands if cmd.name.startswith(text)]
-
-        if state >= len(matches):
-            return None
-
-        return matches[state]
-
-    def _initialize_run(self) -> None:
-        self._is_running = True
-        self._print_package_name()
-        self._print_help_line()
-
-        readline.parse_and_bind("tab: complete") # pyright: ignore[reportAttributeAccessIssue]
-        readline.set_completer(self._completer) # pyright: ignore[reportAttributeAccessIssue]
-        #These readline functions are evaluated at runtime
-
-        #Don't ask me why, I didnt make pyreadline3.
-
-    def _get_input(self) -> str | _KEYBOARD_INTERRUPTED:
-        try:
-            user_input: str = input(self._prompt)
-        except (KeyboardInterrupt, EOFError):
-            return _KEYBOARD_INTERRUPTED
-        return user_input
-
-    def _clean_input(self, raw_input: str) -> str:
-        clean_input: str = raw_input.strip().removeprefix("/")
-        return clean_input
-
-    def _get_tokens(self, raw_input: str) -> TokensTuple | _SYNTAX_INTERRUPTED:
-        clean_input: str = self._clean_input(raw_input)
-
-        try:
-            tokens: list[str] = shlex.split(s=clean_input, comments=False)
-        except ValueError:
-            print("Syntax error: unclosed quote.")
-            return _SYNTAX_INTERRUPTED
-
-        return tuple(tokens)
-
-    def _get_trigger(self, tokens: TokensTuple) -> str:
-        trigger: str = tokens[0]
-        return trigger
-
-    def _get_arguments(self, tokens: TokensTuple) -> ArgTuple:
-        args: ArgTuple = tokens[1:]
-        return args
-
-    def _print_command_return(self, return_value: Any) -> None:
-        if return_value is None:
-            return
-        print()
-        print(return_value)
-        print()
-
-    def _dispatch_command(self, tokens: TokensTuple) -> None:
-        trigger: str = self._get_trigger(tokens)
-        args: ArgTuple = self._get_arguments(tokens)
-
-        try:
-            return_value: Any = self.commands[trigger].run_with_cli(cli_arg_tokens=args)
-            self._print_command_return(return_value=return_value)
-        except KeyError as err:
-            print(err)
-
-    @staticmethod
-    def _handle_error(error: Exception, /) -> None:
-        match error:
-            #A lot of prints, just to make stuff look pretty
-            case ArgumentError():
-                message: str = error.message
-
-            case ValidationError():
-                errors: list[ErrorDetails] = error.errors(include_input=True)
-                error_messages: list[str] = []
-
-                for e in errors:
-                    msg: str = f"Error on argument '{e['loc'][-1]}': {e['msg']}"
-                    error_messages.append(msg)
-
-                message: str = "\n".join(error_messages)
-
-            case _:
-                raise error
-
-        print()
-        print(message)
-        print()
-    
-    def _main_loop(self) -> None:
-        while self._is_running:
-            raw_input: str | _KEYBOARD_INTERRUPTED = self._get_input()
-            if raw_input is _KEYBOARD_INTERRUPTED:
-                break
-
-            tokens: TokensTuple | _SYNTAX_INTERRUPTED = self._get_tokens(raw_input)
-            if tokens is _SYNTAX_INTERRUPTED or not tokens:
-                continue
-
-            try:
-                self._dispatch_command(tokens)
-            except (ArgumentError, ValidationError) as err:
-                self._handle_error(err)
-
-        self.exit()
 
 def command(
     engine: CliEngine,
@@ -215,14 +134,23 @@ def command(
     case_sensitive_call: bool = True
 ) -> Decorator:
     """
-    Decorator for creating commands and assigning them to an engine instance.
+    Decorator factory for registering a command onto a specific `CliEngine`.
 
-    This is mainly for when conditional assignment of engines might be necessary.
+    Handy when defining commands in other files or passing overrides like `name`
+    or `case_sensitive_call` directly in `@` syntax.
 
-    Note:
-        Command name gets formatted to kebab case in the final Command object.
+    Args:
+        engine: The `CliEngine` instance to register the command on.
+        name: Custom command name (normalized to lowercase kebab-case).
+        summary: Custom one-line summary for `help`.
+        documentation: Custom full help text for `help <command>`.
+        case_sensitive_call: Whether invocations must match exact lowercase (`True`)
+            or allow any casing (`False`).
+
+    Returns:
+        A decorator that registers the function onto `engine` and returns it untouched.
     """
-    def decorator(func: F) -> F:
+    def decorator[F: DefinedFunc](func: F) -> F:
         return engine.command(
             func,
             name=name,

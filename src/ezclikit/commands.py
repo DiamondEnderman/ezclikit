@@ -9,17 +9,14 @@ from .pydantic_defaults import PydanticDefaults
 
 class Command(_ParsedCommand):
     """
-    Base for creating custom command objects.
+    Command object created manually from an existing Python function.
 
-    This class is built for manual instantiation of command objects,
-    tied to a callback that is already pre-defined
-
-    '__init__' is wrapped in pydantic validation
-
-    '__str__' is overriden to print the command formatted like so:
-        "<command name> -> <command summary>
+    Notes:
+        - Name is automatically formatted to lowercase kebab-case.
+        - Printing or calling str() on this gives: "<name> -> <summary>".
     """
     @validate_call(config=PydanticDefaults.STRICT)
+    @override
     def __init__(
         self, 
         name: str, 
@@ -28,28 +25,36 @@ class Command(_ParsedCommand):
         documentation: Optional[str] = None, 
         case_sensitive_call: bool = True
     ) -> None:
+        """
+        Sets up a new Command object with type-checked inputs.
+
+        Args:
+            name: The command trigger (gets converted to kebab-case).
+            summary: Short one-liner shown in the main help list.
+            callback: The Python function this command runs.
+            documentation: Detailed help text shown when running 'help <name>'.
+            case_sensitive_call: If True, calls must be exact lowercase. If False,
+                mixed-case like 'HELP' works too.
+        """
         super().__init__(name, summary, callback, documentation, case_sensitive_call)
 
     @override
     def run(self, *args: Any, **kwargs: Any) -> Any:
         """
-        Runs the function using any args and kwargs.
+        Runs the underlying function with any passed args and kwargs.
 
-        This method can be overridden for custom wrapping implementation using 'super().run(*args, **kwargs)'
+        Feel free to override this for custom wrapping, just remember to call
+        'super().run(*args, **kwargs)' inside.
         """
         return super().run(*args, **kwargs)
 
 class CommandRegistry(_CommandRegistry):
-    """
-    Registry of commands that can be merged into a cli engine.
+    """Collection of commands you can plug into a CliEngine.
 
-    __init__ is wrapped in pydantic validation
-
-    This registry can be treated as a list or dict for lookup purposes
-    as '__getitem__', '__contains__', '__len__', and '__iter__', are overridden to allow for logic.
-
-    '__str__' is overriden to print the entire command list formatted using the Command
-    '__str__' override.
+    Notes:
+        - Acts like a hybrid list/dict: supports len(), 'in' checks, iteration,
+        and grabbing commands by index or name string.
+        - Printing or calling str() on this prints the whole formatted command list.
     """
     @overload
     def __init__(self) -> None: ...
@@ -60,6 +65,12 @@ class CommandRegistry(_CommandRegistry):
     @validate_call(config=PydanticDefaults.STRICT)
     @override
     def __init__(self, commands: Optional[list[_ParsedCommand | DefinedFunc]] = None) -> None:
+        """
+        Initializes the registry.
+
+        Args:
+            commands: Optional list of raw functions or Command objects to register upfront.
+        """
         match commands:
             case None:
                 super().__init__(commands=commands)
@@ -71,9 +82,7 @@ class CommandRegistry(_CommandRegistry):
     @property
     @override
     def names(self) -> tuple[str, ...]:
-        """
-        Returns all of the command names in the registry.
-        """
+        """All registered command names as a tuple."""
         return super().names
 
     @overload
@@ -84,7 +93,12 @@ class CommandRegistry(_CommandRegistry):
     @override
     def merge(self, other: _CommandRegistry | list[DefinedFunc | _ParsedCommand]) -> None: 
         """
-        Merges another CommandRegistry instance, or a list of CommandObjects/defined python functions 
-        into the calling CommandRegistry instance.
+        Merges another registry or a list of functions/commands into this one.
+
+        Args:
+            other: Another CommandRegistry, or a list of raw functions and Command objects.
+
+        Raises:
+            DuplicateCommandError: If any incoming command name clashes with one already here.
         """
         super().merge(other)
