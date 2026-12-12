@@ -142,8 +142,6 @@ class _CustomArgParser(ArgumentParser):
             raise CommandParseError(message)
         raise CommandParseError(f"Status Code: {status}")
 
-#TODO I will eventually add OOP building but for now this will definitely work with the normal
-#decorator structure of the project
 class _ParsedCommand(_BaseCommandStructure):
     """
     Structure for parsed commands.
@@ -283,8 +281,6 @@ class _CommandRegistry:
     __getitem__ is overloaded to work with both integer and key lookups.
     """
     def __init__(self, commands: Optional[list[_ParsedCommand]] = None) -> None:
-        #TODO
-        #in the forward facing CommandList, this will need to be both overriden and overloaded to accept lists of normal functions
         self._commands: list[_ParsedCommand]
 
         if commands is None:

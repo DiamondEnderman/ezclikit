@@ -33,8 +33,6 @@ def _default_command[F: DefinedFunc](func: F) -> F:
     return func
 
 class _BaseCliEngine:
-    #TODO
-    #I need to see what I can do for packing commands using lists for the init here
     def __init__(
         self, 
         package_name: str, 
